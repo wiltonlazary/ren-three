@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Window } from 'happy-dom';
 import { readFileSync } from 'node:fs';
-import { Root, $read, $write, $signal, $dispose, $viewport, $media, $effect, $active, $owner, $cleanup, View, Layout, Show } from 'ren-core';
+import { Root, $read, $write, $signal, $dispose, $viewport, $media, $effect, $active, $owner, $cleanup, View, Layout, Portal, Show } from 'ren-core';
 import { serve } from 'ren-core/worker';
 import { connect } from 'ren-core/remote';
 import { $three, CONSTRUCT, render, loadLayout } from 'ren-three';
@@ -91,10 +91,11 @@ describe('ren-three viewport', () => {
     $cleanup(/** @type {any} */ ($owner($active())), () => void delete seen[props.name]);
     return null;
   };
-  /** The view: the overlay, a panel with a size of its own (by style, then by shorthand), one sized by its content. @param {{ width: any, open: any }} props */
+  /** The view: the overlay, a box opened over it, a panel with a size of its own (by style, then by shorthand), one sized by its content. @param {{ width: any, open: any }} props */
   const Panels = props => (
     <>
       <View><Seen name="overlay" /></View>
+      <Portal><View width={200} height={100}><Seen name="portal" /></View></Portal>
       <group>
         <View style={() => ({ width: $read(props.width), height: 120 })}>
           <Seen name="sized" />
@@ -122,6 +123,7 @@ describe('ren-three viewport', () => {
     three.present();
     assert.deepEqual({ ...seen }, {
       overlay: '640x360 wide',
+      portal: '640x360 wide',
       sized: '300x120 narrow',
       nested: '300x120 narrow',
       shorthand: '240x90 narrow',
@@ -169,6 +171,7 @@ describe('ren-three viewport', () => {
     await connection.idle();
     assert.deepEqual({ ...seen }, {
       overlay: '640x360 wide',
+      portal: '640x360 wide',
       sized: '300x120 narrow',
       nested: '300x120 narrow',
       shorthand: '240x90 narrow',

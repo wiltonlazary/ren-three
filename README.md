@@ -106,7 +106,9 @@ Root({ id: 'stage', target: document.body, renderer: $three(THREE, { width: 640,
   with three.js objects:
   - **The overlay.** Primitives placed in the scene itself lie over the
     canvas, pixel for pixel, drawn after the scene; in the order of the
-    view among the scene's objects.
+    view among the scene's objects. A `Portal`'s, from the overlay or a
+    panel, lie over them in a layer as large as the canvas, whatever the
+    page's height, as on Skia; its three.js objects join the scene.
   - **Panels.** Primitives placed in a three.js object (`<group>`,
     `<mesh>`) become a plane in it, as large as their content (`pixel`
     world units per pixel, 0.01), facing +z.
@@ -150,7 +152,8 @@ Root({ id: 'stage', target: document.body, renderer: $three(THREE, { width: 640,
     ligatures off), at the width measured. A three.js object inside a
     primitive throws.
   - **Surfaces.** Each is a ren-canv Document: `renderer.overlay` is the
-    overlay's (null until a primitive is placed in the scene) and
+    overlay's (null until a primitive is placed in the scene or a Portal
+    opens there) and
     `renderer.surfaces` holds the overlay's and every panel's, with the
     Document's API (`commands()`, `copied()`, `press`, `key`, …). Pointer
     events, keys, focus, scrolling and the cursor behave as on the DOM

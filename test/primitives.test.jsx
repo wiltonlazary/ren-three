@@ -139,6 +139,134 @@ describe('ren-three primitives', () => {
     for (const target of [three.scene, holder]) assert.ok(!('tabIndex' in target), 'no canvas: nothing of an element is set on it');
   });
 
+  it('lays what a Portal opens over the whole canvas, whatever the height of the page under it', () => {
+    for (const height of [20, 100, 300])
+      for (const where of ['page', 'panel']) {
+        const three = /** @type {any} */ (setup());
+        const at = `a page ${height} high, opened from the ${where}`;
+        /** @type {string[]} */
+        const log = [];
+        /** @type {any} */
+        let layer = null;
+        const Over = () => (
+          <Portal>
+            <View ref={(/** @type {any} */ n) => (layer = n)} style={{ position: 'absolute', inset: 0 }} onPointerDown={() => log.push('layer')}>
+              <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+                <Label text="foot" />
+              </View>
+            </View>
+          </Portal>
+        );
+        const dispose = render(() => (
+          <>
+            <View style={{ height }}>
+              <Label text="page" />
+            </View>
+            {where === 'page' ? <Over /> : <group position-z={-1000}><View><Over /></View></group>}
+          </>
+        ), three);
+        const box = () => {
+          three.present();
+          const b = layer.getBoundingClientRect();
+          return [b.x, b.y, b.width, b.height];
+        };
+        assert.deepEqual(box(), [0, 0, 200, 100], `${at}: as large as the canvas`);
+        assert.deepEqual(texts(three.overlay), ['page', 'foot'], `${at}: over it, though opened from the start`);
+        const foot = layer.last.getBoundingClientRect();
+        assert.equal(foot.y + foot.height, 100, `${at}: its foot at the canvas's`);
+        assert.equal(three.input('pointerdown', 100, 90), true, `${at}: takes the pointer at the canvas's foot`);
+        assert.deepEqual(log, ['layer'], at);
+        three.input('pointerup', 100, 90);
+        // A page taller than the canvas scrolls under it.
+        three.overlay.wheel(100, 50, 50);
+        assert.equal(three.overlay.page, Math.min(50, Math.max(0, height - 100)), `${at}: scrolled`);
+        assert.deepEqual(box(), [0, 0, 200, 100], `${at}: in place as the page scrolls`);
+        dispose();
+        assert.deepEqual(texts(three.overlay), [], `${at}: gone with its owner`);
+      }
+  });
+
+  it("keeps a Portal's three.js objects in the scene and its primitives over the page, each in the order of the view", () => {
+    const three = /** @type {any} */ (setup());
+    /** @type {any} */
+    let open;
+    /** @type {any} */
+    let more;
+    /** @type {any} */
+    let hazy;
+    const App = () => {
+      open = $signal($active(), true);
+      more = $signal($active(), false);
+      hazy = $signal($active(), true);
+      return (
+        <>
+          <Show when={hazy}>{() => <fog name="page" params={['red', 1, 10]} />}</Show>
+          <Show when={open}>
+            {() => (
+              <Portal>
+                <mesh name="held" />
+                <Show when={more}>{() => [<Label text="first" />, <mesh name="later" />]}</Show>
+                <Label text="second" />
+                <fog name="portal" params={['blue', 1, 10]} />
+              </Portal>
+            )}
+          </Show>
+          <Label text="page" />
+        </>
+      );
+    };
+    const dispose = render(() => <App />, three);
+    const held = () => three.scene.children.map((/** @type {any} */ o) => o.name);
+    three.present();
+    assert.deepEqual(held(), ['held']);
+    assert.deepEqual(texts(three.overlay), ['page', 'second'], 'over the page');
+    $write(more, true);
+    three.present();
+    assert.deepEqual(held(), ['held', 'later']);
+    assert.deepEqual(texts(three.overlay), ['page', 'first', 'second'], 'what opens in it later is in its place');
+    // One fog holds the scene; the one that leaves gives it back to the other, whichever of the two it is.
+    for (const [first, last] of [[open, hazy], [hazy, open]]) {
+      const names = first === open ? ['page', 'portal'] : ['portal', 'page'];
+      $write(first, false);
+      assert.equal(three.scene.fog?.name, names[0], `${names[0]}'s fog stays`);
+      $write(last, false);
+      assert.equal(three.scene.fog ?? null, null, 'no fog left');
+      $write(first, true);
+      $write(last, true);
+      assert.equal(three.scene.fog?.name, names[0], 'the last one set');
+    }
+    $write(open, false);
+    three.present();
+    assert.deepEqual(held(), [], 'gone with its owner');
+    assert.deepEqual(texts(three.overlay), ['page']);
+    $write(open, true);
+    assert.deepEqual(held(), ['held', 'later']);
+    dispose();
+    assert.deepEqual(held(), []);
+    three.close();
+    assert.equal(three.scene.fog ?? null, null);
+  });
+
+  it('empties the portal layer as it closes, whatever is still open in it', () => {
+    const three = /** @type {any} */ (setup());
+    let freed = 0;
+    render(() => (
+      <Portal>
+        <mesh name="held">
+          <boxGeometry ref={(/** @type {any} */ g) => g.addEventListener('dispose', () => freed++)} />
+        </mesh>
+        <Label text="over" />
+      </Portal>
+    ), three);
+    const overlay = three.overlay;
+    assert.deepEqual(texts(overlay), ['over']);
+    three.close();
+    assert.equal(three.scene.children.length, 0);
+    assert.equal(freed, 1, 'its geometry freed');
+    assert.equal(overlay.overlay.first, null);
+    assert.equal(overlay.root.first, null);
+  });
+
   it('takes no pointer on what is not drawn: a mesh in a hidden group, a hidden mesh in front, a panel in a hidden group', () => {
     const box = () => [<boxGeometry params={[4, 4, 1]} />, <meshBasicMaterial />];
     /** @type {string[]} */

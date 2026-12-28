@@ -5,11 +5,21 @@
   panel in it (`release`), and `place` takes the closed surface again when the
   content comes back, so its group stands empty. `place` should make a new
   surface where the item's is closed (`src/index.js`).
-- **What opens over a page shorter or taller than the canvas is out of
-  place.** A Portal's primitives join the overlay's page (`layer` is the
-  scene, and `place` puts them in the overlay's `root`), as high as its
-  content; on Skia they lie in a layer as high as the canvas. Over a shorter
-  page rui-core's Modal, Drawer and ActionBar are not painted, and a
-  Popover, a Tooltip or a Menu opened there stands too high; over a taller
-  one they are placed in the page. They belong in the overlay's own
-  `overlay`, with their place among the Portals' other nodes kept.
+- **What opens against a trigger in a panel stands away from it.** A
+  panel's items have their boxes and points in its own pixels, and rui-core
+  places a Select's options, a Menu, a Popover, a Tooltip or a ContextMenu by
+  them in the overlay, as if they were the canvas's. A surface should tell
+  where a box of its own shows on the canvas (`project` in `src/index.js`).
+- **A press on a blank part of the overlay reaches the scene behind it.** On
+  a card's background or on a text that hears no press, a mesh behind hears
+  the pointer's down, its click and its context menu, though a move and a
+  wheel stop at the card (`input` in `src/index.js`).
+- **A wheel over a gap in the page does not scroll it.** Where a page taller
+  than the canvas paints nothing (it has no background), the wheel goes to
+  the scene alone; on the DOM and on Skia the page scrolls (`input` in
+  `src/index.js`).
+- **The keyboard stays on one surface.** Tab goes round the surface it is
+  on, never to the overlay's items from a panel's or the other way, into a
+  Popover opened from a panel neither; and a Modal opened from a panel does
+  not give the focus back as it closes (`activeElement` is each surface's
+  own, `src/surface.js`).

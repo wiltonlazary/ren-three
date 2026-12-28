@@ -3,9 +3,9 @@
 //
 // ren-core's portable primitives (View, Label, Edit, Action, …) render here too,
 // through ren-canv (surface.js): placed in the scene itself they lie over the
-// canvas; placed in a three.js object they are a panel in it. An
-// application of primitives alone runs on ren-three as on ren-dom or
-// ren-skia, and the two mix freely.
+// canvas, a Portal's over those; placed in a three.js object they are a
+// panel in it. An application of primitives alone runs on ren-three as on
+// ren-dom or ren-skia, and the two mix freely.
 //
 // A lowercase element is the three.js class of the same name, capitalized:
 // `<mesh>` is a Mesh, `<sphereGeometry params={[1, 24, 16]}>` a
@@ -202,7 +202,7 @@ class Region {
     if (n == null) return false;
     const s = slot(n);
     const surface = s.surface;
-    if (surface !== null && s.parent !== this.owner.scene) {
+    if (surface !== null && this.owner.flat(s.parent) === null) {
       this.top = n;
       // The panel's size follows its primitive's: each change of it reports again.
       this.unpanel = surface.viewport(() => this.tell());
@@ -372,6 +372,13 @@ export class Renderer {
     this.scene = new kit.Scene();
     this.scene.__ren = new Slot();
     this.scene.__ren.dispose = false;
+    /**
+     * The portal layer (`layer`): a place of its own over the page. The
+     * three.js objects in it are the scene's; its primitives lie in the
+     * overlay's own layer, as large as the canvas, whatever the page's height.
+     * @type {any}
+     */
+    this.portal = { __ren: new Slot() };
     if (options.background !== undefined) this.scene.background = new kit.Color(options.background);
     const camera = options.camera;
     this.camera = camera != null && camera.isCamera ? camera : new kit.PerspectiveCamera(camera?.fov ?? 50, 2, camera?.near ?? 0.1, camera?.far ?? 1000);
@@ -418,7 +425,7 @@ export class Renderer {
     this.raycaster = new kit.Raycaster();
     this.pointer = new kit.Vector2();
     // The primitives: the overlay, the panels, and what they share.
-    /** The overlay of the primitives placed in the scene, once there is one. @type {Surface | null} */
+    /** The overlay of the primitives placed in the scene and of its portals, once there is one. @type {Surface | null} */
     this.overlay = null;
     /** Its scene and camera, drawn over the scene. @type {any} */
     this.overlayScene = null;
@@ -723,27 +730,44 @@ export class Renderer {
     if (child instanceof Item) {
       if (!c.empty) this.place(parent, child, moving);
     } else if (!moving && !c.empty) {
+      const into = this.objects(parent);
       if (c.property !== null) {
-        c.previous = parent[c.property];
-        parent[c.property] = child;
-      } else if (child.isObject3D && parent.isObject3D) parent.add(child);
+        c.previous = into[c.property];
+        into[c.property] = child;
+      } else if (child.isObject3D && into.isObject3D) into.add(child);
     }
     this.dirty = true;
   }
 
+  /** The object that holds a parent's three.js objects: the scene for the portal layer's. @param {any} parent */
+  objects(parent) {
+    return parent === this.portal ? this.scene : parent;
+  }
+
   /**
-   * Places a primitive linked among three.js objects: in the overlay, in
-   * order among the overlay's other primitives, for the scene; in a panel
-   * of its own for any other object.
+   * Where a parent's primitives lie flat over the canvas: in the overlay's
+   * page (`root`) for the scene's, in its own layer (`overlay`) for the
+   * portal layer's; null for any other object's, each a panel.
+   * @param {any} parent @returns {'root' | 'overlay' | null}
+   */
+  flat(parent) {
+    return parent === this.scene ? 'root' : parent === this.portal ? 'overlay' : null;
+  }
+
+  /**
+   * Places a primitive linked among three.js objects: over the canvas, in
+   * order among the others there, for the scene and the portal layer; in a
+   * panel of its own for any other object.
    * @param {any} parent @param {Item} child @param {boolean} moving
    */
   place(parent, child, moving) {
-    if (parent === this.scene) {
+    const flat = this.flat(parent);
+    if (flat !== null) {
       const layer = this.makeOverlay();
-      // Before the next primitive of the scene, in the order of the view.
+      // Before the next primitive there, in the order of the view.
       let next = slot(child).next;
       while (next !== null && !(next instanceof Item && !slot(next).empty)) next = slot(next).next;
-      layer.insert(layer.root, child, next);
+      layer.insert(layer[flat], child, next);
       if (this.unbound.size > 0) this.bind();
       return;
     }
@@ -784,24 +808,27 @@ export class Renderer {
     c.parent = c.prev = c.next = null;
     if (moving || c.empty) return;
     if (child instanceof Item) {
-      if (parent === this.scene) this.overlay?.remove(this.overlay.root, child);
+      const flat = this.flat(parent);
+      if (flat !== null) this.overlay?.remove(this.overlay[flat], child);
       else if (c.surface !== null) {
         c.surface.remove(c.surface.root, child);
         parent.remove(c.surface.mesh);
       }
       return;
     }
+    const into = this.objects(parent);
     if (c.property !== null) {
-      if (parent[c.property] === child) parent[c.property] = c.previous;
+      if (into[c.property] === child) into[c.property] = c.previous;
       else {
-        // Not the current value: the one set over it now stands over what it stood over.
-        for (let s = p.first; s !== null; s = slot(s).next) {
-          const o = slot(s);
-          if (o.property === c.property && o.previous === child) o.previous = c.previous;
-        }
+        // Not the current value: the one set over it now stands over what it stood over (the scene's may be the page's or a Portal's).
+        for (const held of into === this.scene ? [this.scene, this.portal] : [parent])
+          for (let s = slot(held).first; s !== null; s = slot(s).next) {
+            const o = slot(s);
+            if (o.property === c.property && o.previous === child) o.previous = c.previous;
+          }
       }
       c.previous = undefined;
-    } else if (child.isObject3D) parent.remove?.(child);
+    } else if (child.isObject3D) into.remove?.(child);
   }
 
   marker() {
@@ -827,7 +854,7 @@ export class Renderer {
   }
 
   layer() {
-    return this.scene;
+    return this.portal;
   }
 
   /**
@@ -967,11 +994,12 @@ export class Renderer {
     this.observer = null;
     this.viewers.clear();
     this.prefer(false);
-    for (let c = slot(this.scene).first; c !== null; ) {
-      const next = slot(c).next;
-      this.remove(this.scene, c);
-      c = next;
-    }
+    for (const held of [this.portal, this.scene])
+      for (let c = slot(held).first; c !== null; ) {
+        const next = slot(c).next;
+        this.remove(held, c);
+        c = next;
+      }
     for (const node of this.removed) release(node, this);
     this.removed = [];
     for (const surface of this.surfaces) surface.close();
