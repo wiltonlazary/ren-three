@@ -1392,10 +1392,13 @@ export class Renderer {
    * pressed (keys with none to the overlay or the first panel, for the
    * root's `$keys`; a chord reaches the handlers, as on ren-canv's attach).
    * The canvas takes the CSS its behavior asks (no touch callout, not
-   * selectable itself). Returns the function that stops.
+   * selectable itself). Returns the function that stops. As the Host's
+   * `attach` it is given what a view or a Portal renders into: a three.js
+   * object or a primitive takes nothing, its events come through the canvas.
    * @param {any} canvas
    */
   attach(canvas) {
+    if (canvas.isObject3D === true || this.owns(canvas)) return () => {};
     if (canvas.tabIndex === undefined || canvas.tabIndex < 0) canvas.tabIndex = 0;
     const types = ['click', 'dblclick', 'contextmenu', 'pointerdown', 'pointerup', 'pointermove', 'pointerleave', 'wheel'];
     /**

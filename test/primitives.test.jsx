@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { Window as HappyWindow } from 'happy-dom';
 import * as THREE from 'three';
 import { $signal, $read, $write } from 'rrx-core';
-import { Root, View, Label, Edit, Action, Scroll, Show, Image, $active, $keys, $scrolls, $presses, $dispose, $focus, editOf, textAt, selectText, selectedText } from 'ren-core';
+import { Root, View, Label, Edit, Action, Scroll, Show, Image, Portal, $active, $keys, $scrolls, $presses, $dispose, $focus, editOf, textAt, selectText, selectedText } from 'ren-core';
 import { $three, render, loadLayout, remoteLayout } from 'ren-three';
 import { serveLayout } from 'ren-canv/worker';
 import { Sfnt } from 'ren-canv';
@@ -89,6 +89,54 @@ describe('ren-three primitives', () => {
     three.input('pointerdown', 100, 80);
     three.input('click', 100, 80);
     assert.deepEqual(log, ['go', 'box']);
+  });
+
+  it("renders a Portal into a primitive's node, in the overlay and in a panel, and into a three.js object: their events come through the canvas", () => {
+    for (const where of ['overlay', 'panel']) {
+      const three = /** @type {any} */ (setup());
+      /** @type {any} */
+      let into = null;
+      /** @type {any} */
+      let open;
+      let pressed = 0;
+      const App = () => {
+        open = $signal($active(), false);
+        return (
+          <View style={{ width: 200, height: 100 }}>
+            <View ref={(/** @type {any} */ n) => (into = n)}>
+              <Label text="held" />
+            </View>
+            <Show when={open}>
+              {() => (
+                <Portal into={into}>
+                  <Action text="Go" onPress={() => pressed++} />
+                </Portal>
+              )}
+            </Show>
+          </View>
+        );
+      };
+      const dispose = render(() => (where === 'panel' ? <group><App /></group> : <App />), three);
+      const surface = () => [...three.surfaces].find(s => s.panel === (where === 'panel'));
+      $write(open, true);
+      three.present();
+      assert.deepEqual(texts(surface()), ['held', 'Go'], `${where}: in the node, after what it holds`);
+      const go = into.last.getBoundingClientRect();
+      assert.equal(go.y, into.first.getBoundingClientRect().height, `${where}: laid out there`);
+      surface().press(go.x + 5, go.y + 5);
+      surface().release(go.x + 5, go.y + 5);
+      assert.equal(pressed, 1, `${where}: pressed once`);
+      $write(open, false);
+      three.present();
+      assert.deepEqual(texts(surface()), ['held'], `${where}: gone with its owner`);
+      dispose();
+    }
+    const three = setup();
+    /** @type {any} */
+    let holder = null;
+    render(() => [<group ref={(/** @type {any} */ n) => (holder = n)} />, () => <Portal into={holder}><mesh name="box" /></Portal>], three);
+    assert.equal(holder.children[0]?.name, 'box', 'in the group');
+    for (const target of [three.scene, holder]) assert.ok(!('tabIndex' in target), 'no canvas: nothing of an element is set on it');
   });
 
   it('takes no pointer on what is not drawn: a mesh in a hidden group, a hidden mesh in front, a panel in a hidden group', () => {
