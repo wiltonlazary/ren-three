@@ -1105,6 +1105,8 @@ export class Renderer {
       this.dirty = true;
     }
     if (!this.dirty || this.drawer === null || this.closed) return false;
+    // What follows an item of a panel is placed for this frame.
+    for (const surface of this.surfaces) surface.sighted();
     this.dirty = false;
     const drawer = this.drawer;
     drawer.render(this.scene, this.camera);
@@ -1237,18 +1239,27 @@ export class Renderer {
   }
 
   /**
+   * A panel's view as the scene stands: its plane (a unit square) to the
+   * canvas's CSS pixels, its matrices and the camera's brought up to date.
+   * @param {Surface} surface
+   */
+  sight(surface) {
+    const { mesh } = surface;
+    const camera = this.camera;
+    mesh.updateWorldMatrix(true, false);
+    camera.updateWorldMatrix(true, false);
+    const [w, h] = [this.width / 2, this.height / 2];
+    return new this.kit.Matrix4().set(w, 0, 0, w, 0, -h, 0, h, 0, 0, 1, 0, 0, 0, 0, 1).multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse).multiply(mesh.matrixWorld);
+  }
+
+  /**
    * Where a panel's pixel shows on the canvas, in CSS pixels.
-   * @param {Surface} surface @param {number} px @param {number} py
+   * @param {Surface} surface @param {number} px @param {number} py @param {any} [view] its view, where the caller has it (`sight`)
    * @returns {[number, number]}
    */
-  project(surface, px, py) {
-    const kit = this.kit;
-    const mesh = surface.mesh;
-    this.scene.updateMatrixWorld();
-    if (this.camera.parent === null) this.camera.updateMatrixWorld();
-    mesh.updateMatrixWorld();
-    const point = new kit.Vector3(px / surface.width - 0.5, 0.5 - py / surface.height, 0).applyMatrix4(mesh.matrixWorld).project(this.camera);
-    return [((point.x + 1) / 2) * this.width, ((1 - point.y) / 2) * this.height];
+  project(surface, px, py, view = this.sight(surface)) {
+    const point = new this.kit.Vector3(px / surface.width - 0.5, 0.5 - py / surface.height, 0).applyMatrix4(view);
+    return [point.x, point.y];
   }
 
   /**

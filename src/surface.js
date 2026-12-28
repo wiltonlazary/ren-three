@@ -77,6 +77,12 @@ export class Surface extends Document {
     this.mesh = new kit.Mesh(new kit.PlaneGeometry(panel ? 1 : 2, panel ? 1 : 2), material);
     this.mesh.userData.surface = this;
     this.mesh.visible = false;
+    /**
+     * The view of a panel (its pixels to the canvas's) when `screen` was
+     * first asked for a box since it last changed; null while no one asked.
+     * @type {any}
+     */
+    this.sight = null;
     this.grow();
     /** Stops the entry and mirror beside the three.js canvas. @type {(() => void) | null} */
     this.stop = null;
@@ -175,25 +181,41 @@ export class Surface extends Document {
 
   /**
    * Where a box of the page shows on screen: the overlay's is the canvas's;
-   * a panel's corners are projected through the camera.
+   * a panel's corners are projected through the camera. Once asked, its
+   * items' moves are told as the panel moves on the canvas too (`sighted`).
    * @param {any} canvas @param {number} x @param {number} y @param {number} right @param {number} bottom
    * @returns {[number, number, number, number]}
    */
   screen(canvas, x, y, right, bottom) {
     if (!this.panel) return super.screen(canvas, x, y, right, bottom);
     const owner = this.owner;
+    const view = owner.sight(this);
+    this.sight ??= view;
     let left = Infinity;
     let top = Infinity;
     let r = -Infinity;
     let b = -Infinity;
     for (const [px, py] of [[x, y], [right, y], [x, bottom], [right, bottom]]) {
-      const [sx, sy] = owner.project(this, px, py);
+      const [sx, sy] = owner.project(this, px, py, view);
       left = Math.min(left, sx);
       top = Math.min(top, sy);
       r = Math.max(r, sx);
       b = Math.max(b, sy);
     }
-    return [(canvas.offsetLeft ?? 0) + left, (canvas.offsetTop ?? 0) + top, r - left, b - top];
+    return [(canvas?.offsetLeft ?? 0) + left, (canvas?.offsetTop ?? 0) + top, r - left, b - top];
+  }
+
+  /**
+   * Before a frame of the scene: when the panel shows elsewhere on the
+   * canvas than when `screen` was asked (the camera, an object around it,
+   * its own size), its items that listen for `move` hear it, at their place
+   * in the panel, and who follows one asks `screen` again. A panel no one
+   * asks about costs nothing.
+   */
+  sighted() {
+    if (this.sight === null || this.closed || this.owner.sight(this).equals(this.sight)) return;
+    this.sight = null;
+    for (const [item, at] of [...this.moving]) if (at[0] === at[0] && this.attached(item)) this.emit(item, 'move', { type: 'move', target: item, currentTarget: item, x: at[0], y: at[1] });
   }
 
   close() {

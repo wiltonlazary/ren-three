@@ -111,7 +111,15 @@ Root({ id: 'stage', target: document.body, renderer: $three(THREE, { width: 640,
     page's height, as on Skia; its three.js objects join the scene.
   - **Panels.** Primitives placed in a three.js object (`<group>`,
     `<mesh>`) become a plane in it, as large as their content (`pixel`
-    world units per pixel, 0.01), facing +z.
+    world units per pixel, 0.01), facing +z. Their boxes and their events'
+    points are in the panel's own pixels; its surface (an item's
+    `getRootNode()`) says where a box shows on the canvas, through the
+    camera (`screen(null, left, top, right, bottom)`: left, top, width and
+    height). What opens in the overlay against an item of a panel, as
+    rui-core's popovers and menus do, stands there and follows it: once
+    `screen` was asked, ren-core's `$moves` hears the panel move on the
+    canvas too (the camera, an object around it, its size), the event's
+    place still the item's in its panel.
   - **Input.** The pointer reaches the overlay first, then a panel under
     it (by the raycast's texture coordinate; a drag stays with the surface
     it started on), then the scene's objects, so a press on a button never

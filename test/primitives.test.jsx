@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { Window as HappyWindow } from 'happy-dom';
 import * as THREE from 'three';
 import { $signal, $read, $write } from 'rrx-core';
-import { Root, View, Label, Edit, Action, Scroll, Show, Image, Portal, $active, $keys, $scrolls, $presses, $dispose, $focus, editOf, textAt, selectText, selectedText } from 'ren-core';
+import { Root, View, Label, Edit, Action, Scroll, Show, Image, Portal, $active, $keys, $scrolls, $presses, $moves, $dispose, $focus, editOf, textAt, selectText, selectedText } from 'ren-core';
 import { $three, render, loadLayout, remoteLayout } from 'ren-three';
 import { serveLayout } from 'ren-canv/worker';
 import { Sfnt } from 'ren-canv';
@@ -40,6 +40,87 @@ const stub = () => ({ render() {}, setSize() {} });
 /** A 200 × 100 renderer, its camera at z 5 looking at the origin. @param {{ behavior?: import('ren-core/host').Behavior }} [options] */
 const setup = (options = {}) => $three(THREE, { renderer: stub(), width: 200, height: 100, schedule: false, font, ...options });
 const texts = (/** @type {any} */ surface) => surface.commands().filter((/** @type {any[]} */ c) => c[0] === 'text').map((/** @type {any[]} */ c) => c[1]);
+
+describe('where a panel shows on the canvas', () => {
+  /** A panel 100 × 50 with a box at 20, 10, 40 × 20, and what its moves told. */
+  const panel = () => {
+    const three = /** @type {any} */ (setup());
+    /** @type {any} */
+    let box = null;
+    /** @type {any} */
+    let group = null;
+    /** @type {any[]} */
+    const told = [];
+    const followed = (/** @type {any} */ n) => {
+      box = n;
+      $moves(n, e => told.push([e.x, e.y]));
+    };
+    const stop = render(() => <group ref={(/** @type {any} */ g) => (group = g)} position={[0.5, 0.25, 0]}><View style={{ width: 100, height: 50 }}><View ref={followed} style={{ position: 'absolute', left: 20, top: 10, width: 40, height: 20 }} /></View></group>, three);
+    const frame = () => {
+      three.dirty = true;
+      three.present();
+      three.frame();
+    };
+    frame();
+    /** The box as its surface places it. */
+    const at = () => {
+      const r = box.getBoundingClientRect();
+      return box.getRootNode().screen(null, r.left, r.top, r.right, r.bottom);
+    };
+    return { three, group, box, told, frame, at, stop };
+  };
+
+  it('screen gives an item\'s box on the canvas itself with no canvas given, the overlay\'s as it is', () => {
+    const { three, at, box, stop } = panel();
+    // By the ray: the corners of the box given are the pixels of the panel at the box's corners.
+    const [x, y, w, h] = at();
+    for (const [cx, cy, px, py] of [[x, y, 20, 10], [x + w, y + h, 60, 30]]) {
+      const hit = three.pick(cx, cy)[0];
+      assert.ok(Math.abs(hit.uv.x * 100 - px) < 0.01 && Math.abs((1 - hit.uv.y) * 50 - py) < 0.01, `${hit.uv.x * 100}, ${(1 - hit.uv.y) * 50}`);
+    }
+    assert.deepEqual([box.getBoundingClientRect().x, box.getBoundingClientRect().y], [20, 10], 'its own pixels, as its events tell');
+    stop();
+    const over = /** @type {any} */ (setup());
+    /** @type {any} */
+    let node = null;
+    const end = render(() => <View ref={(/** @type {any} */ n) => (node = n)} style={{ width: 30, height: 10 }} />, over);
+    over.present();
+    assert.deepEqual(node.getRootNode().screen(null, 1, 2, 30, 10), [1, 2, 29, 8]);
+    end();
+  });
+
+  it('tells who follows an item, once asked where it shows, that the panel moved on the canvas', () => {
+    const { three, group, told, frame, at, stop } = panel();
+    group.position.x += 1;
+    frame();
+    assert.deepEqual(told, [], 'no one asked: its place in its surface is the same');
+    for (const [what, move] of /** @type {[string, () => void][]} */ ([
+      ['an object around it', () => void (group.position.x -= 1)],
+      ['the camera', () => void (three.camera.position.z = 8)],
+      ['its lens', () => { three.camera.fov = 30; three.camera.updateProjectionMatrix(); }],
+      ['the canvas resized', () => three.resize(300, 100)],
+      ['the canvas resized in proportion', () => three.resize(600, 200)],
+    ])) {
+      const before = at();
+      frame();
+      assert.deepEqual(told.splice(0), [], `${what}: still`);
+      move();
+      frame();
+      assert.deepEqual(told.splice(0), [[20, 10]], `${what}: told, at its place in the panel`);
+      assert.notDeepEqual(at(), before, what);
+      frame();
+      assert.deepEqual(told.splice(0), [], `${what}: once`);
+    }
+    // Told, and not asked again: quiet.
+    group.position.x += 1;
+    frame();
+    told.length = 0;
+    group.position.x += 1;
+    frame();
+    assert.deepEqual(told, []);
+    stop();
+  });
+});
 
 describe('ren-three primitives', () => {
   it('loads an Image source as an image element of the document by default', async () => {
