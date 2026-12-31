@@ -1106,6 +1106,59 @@ describe('ren-three primitives', () => {
     assert.deepEqual([await told(), focused()], ['panel', 'panel']);
   });
 
+  it("tells a worker's view where its nodes are on every surface, again as they move", { timeout: 30000 }, async t => {
+    const three = /** @type {any} */ (setup());
+    three.open(null, 'main');
+    const W = Root('main');
+    const { port1, port2 } = new MessageChannel();
+    /** @type {Record<string, any>} */
+    const refs = {};
+    /** @type {any} */
+    let tall = null;
+    /** What a handler reads. @type {number[]} */
+    let heard = [];
+    const tops = () => Object.keys(refs).map(k => refs[k].getBoundingClientRect().y);
+    const connection = connect(port2, three, three.scene, { schedule: 'now' });
+    const session = serve(() => {
+      const App = () => {
+        tall = $signal($active(), 10);
+        const over = () => ({ height: $read(tall) });
+        return (
+          <>
+            <View><View style={over} /><Action text="over" onFocus={() => (heard = tops())} ref={(/** @type {any} */ n) => (refs.over = n)} /></View>
+            <group><View style={{ width: 80 }}><View style={over} /><Action text="panel" ref={(/** @type {any} */ n) => (refs.panel = n)} /></View></group>
+            <Portal><View><View style={over} /><Action text="layer" ref={(/** @type {any} */ n) => (refs.layer = n)} /></View></Portal>
+          </>
+        );
+      };
+      return <App />;
+    }, { port: port1, root: W });
+    closeAfter(t, () => {
+      connection.close();
+      session.close();
+      port1.close();
+      port2.close();
+      $dispose(W);
+      three.close();
+    });
+    const settle = async () => {
+      for (let i = 0; i < 3; i++) {
+        await connection.idle();
+        three.present();
+      }
+    };
+    await settle();
+    // Read once, a node's box is told from then on.
+    tops();
+    await settle();
+    assert.deepEqual(tops(), [10, 10, 10]);
+    $write(tall, 30);
+    await settle();
+    (three.active ?? three.overlay).key('Tab');
+    await settle();
+    assert.deepEqual(heard, [30, 30, 30], 'told before the event');
+  });
+
   it('hands the native entry from an Edit of one surface to one of another', () => {
     const window = new Window();
     const document = /** @type {any} */ (window.document);
