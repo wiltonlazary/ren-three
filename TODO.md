@@ -1,9 +1,5 @@
 # TODO
 
-- **A wheel over a gap in the page does not scroll it.** Where a page taller
-  than the canvas paints nothing (it has no background), the wheel goes to
-  the scene alone; on the DOM and on Skia the page scrolls (`input` in
-  `src/index.js`).
 - **The keyboard stays on one surface.** Tab goes round the surface it is
   on, never to the overlay's items from a panel's or the other way, into a
   Popover opened from a panel neither; and a Modal opened from a panel does

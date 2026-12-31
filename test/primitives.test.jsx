@@ -457,6 +457,32 @@ describe('ren-three primitives', () => {
     three.close();
   });
 
+  it('scrolls a page taller than the canvas with a wheel over a gap in it, after the objects under it', () => {
+    const three = /** @type {any} */ (setup());
+    /** @type {string[]} */
+    const log = [];
+    const R = Root('gap');
+    const zoom = $signal(R, false);
+    render(() => [
+      <Show when={zoom}><mesh onWheel={() => log.push('mesh')}><boxGeometry params={[4, 4, 1]} /><meshBasicMaterial /></mesh></Show>,
+      <View style={{ height: 300 }}><View style={{ width: 40, height: 20, background: '#ffffff' }} /></View>,
+    ], three, { root: R });
+    three.present();
+    const overlay = three.overlay;
+    assert.equal(three.input('wheel', 100, 60, { deltaY: 30 }), true);
+    assert.equal(overlay.page, 30, 'the page scrolls where it paints nothing');
+    $write(zoom, true);
+    three.present();
+    assert.equal(three.input('wheel', 100, 60, { deltaY: 30 }), true);
+    assert.deepEqual([log.splice(0), overlay.page], [['mesh'], 30], 'an object that hears the wheel takes it');
+    $write(zoom, false);
+    three.present();
+    three.input('wheel', 100, 60, { deltaY: 1000 });
+    assert.equal(overlay.page, 200, 'to its end');
+    assert.equal(three.input('wheel', 100, 60, { deltaY: 30 }), false, 'past it, the wheel is the browser\'s');
+    three.close();
+  });
+
   it('forgets an overlay image source that failed once its cache evicts it: a reload that works hears no error', async () => {
     let bad = 0;
     const three = /** @type {any} */ ($three(THREE, { renderer: stub(), width: 200, height: 100, schedule: false, font, image: (/** @type {string} */ source) => {

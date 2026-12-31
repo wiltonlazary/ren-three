@@ -1356,6 +1356,12 @@ export class Renderer {
         if (at[0] === this.overlay) return at[0].wheel(at[1], at[2], dy, native ?? undefined, dx);
         if (at[0].wheel(at[1], at[2], dy, native ?? undefined, dx)) return true;
       }
+      if (this.dispatch(type, x, y, native)) return true;
+      // Over a gap in a page taller than the canvas, one no object takes scrolls the page.
+      const page = this.overlay;
+      if (page === null || page.limit === 0) return false;
+      const [dy, dx] = deltas(page, native);
+      return page.wheel(x, y, dy, native ?? undefined, dx);
     } else if ((this.took || this.blank) && (type === 'click' || type === 'dblclick' || type === 'contextmenu')) return this.took;
     return this.dispatch(type, x, y, native);
   }

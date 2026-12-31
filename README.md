@@ -125,7 +125,8 @@ Root({ id: 'stage', target: document.body, renderer: $three(THREE, { width: 640,
     it started on), then the scene's objects, so a press on a button never
     also clicks the mesh behind it; one on a card's background or a plain
     text is no one's, and reaches no mesh either (a `pointerEvents: 'none'`
-    lets it through). Keys, copy and select all go to the
+    lets it through). A wheel over a gap in a page taller than the canvas
+    goes to the objects there, then, if none hears it, scrolls the page. Keys, copy and select all go to the
     surface last pressed; an Edit's native text entry lies over it on the
     canvas (a panel's projected). A touch follows the `touchAction` of
     the primitives under it on the surface it presses (the overlay where
