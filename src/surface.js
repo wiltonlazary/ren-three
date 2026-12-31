@@ -42,6 +42,8 @@ export class Surface extends Document {
     const kit = owner.kit;
     this.owner = owner;
     this.panel = panel;
+    /** The viewport sources that follow a panel's size (index.js's Region), which follow the one made in its place. @type {Set<{ bind: () => boolean }>} */
+    this.regions = new Set();
     this.replay = new Replay2D(
       owner.family,
       owner.picture,

@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { Window as HappyWindow } from 'happy-dom';
 import * as THREE from 'three';
 import { $signal, $read, $write } from 'rrx-core';
-import { Root, View, Label, Edit, Action, Scroll, Show, Image, Portal, $active, $keys, $scrolls, $presses, $moves, $dispose, $focus, editOf, textAt, selectText, selectedText } from 'ren-core';
+import { Root, View, Label, Edit, Action, Scroll, Show, Pending, Image, Portal, $active, $keys, $scrolls, $presses, $moves, $dispose, $focus, $task, $viewport, editOf, textAt, selectText, selectedText } from 'ren-core';
 import { $three, render, loadLayout, remoteLayout } from 'ren-three';
 import { serveLayout } from 'ren-canv/worker';
 import { Sfnt } from 'ren-canv';
@@ -455,6 +455,64 @@ describe('ren-three primitives', () => {
     await Promise.resolve();
     assert.equal(bad, 2);
     assert.deepEqual(heard, []);
+    three.close();
+  });
+
+  it('shows a panel and a cursor again that a Pending held out of the scene for a frame', async () => {
+    const three = /** @type {any} */ (setup());
+    const R = Root('held');
+    const id = $signal(R, 1);
+    const wide = $signal(R, 80);
+    /** @type {((r: any) => void)[]} */
+    const done = [];
+    const user = $task(R, () => $read(id), (_, complete) => void done.push(complete));
+    /** @type {string[]} */
+    const heard = [];
+    /** @type {any} */
+    let group = null;
+    /** @type {any} */
+    let size = null;
+    const Sized = () => {
+      size = $viewport();
+      return <Action text={() => String($read(user))} onPress={() => heard.push('press')} style={{ width: 60, height: 30, padding: 0, border: 0 }} />;
+    };
+    render(() => {
+      $keys((/** @type {any} */ e) => heard.push(e.key));
+      return (
+        <Pending again={() => $read(id)} fallback={<group name="wait" />}>
+          <group ref={(/** @type {any} */ g) => (group = g)} cursor="grab">
+            <View style={() => ({ width: $read(wide), height: 40 })}><Sized /></View>
+          </group>
+        </Pending>
+      );
+    }, three, { root: R });
+    done[0]({ ok: true, value: 'ada' });
+    three.frame(0);
+    const panels = () => [...three.surfaces].filter(s => s.panel);
+    const [first] = panels();
+    assert.deepEqual([texts(first), three.cursors, $read(size.width)], [['ada'], 1, 80]);
+    for (const [i, name] of ['grace', 'joan'].entries()) {
+      $write(id, i + 2);
+      three.frame(0);
+      assert.deepEqual([group.parent === null, panels().length, three.cursors], [true, 0, 0], 'held out of the scene');
+      done[i + 1]({ ok: true, value: name });
+      three.frame(0);
+      const [panel, ...rest] = panels();
+      assert.equal(rest.length, 0);
+      assert.ok(panel !== undefined && !panel.closed && panel !== first && panel.mesh.parent === group && panel.mesh.visible, 'its panel is in it again');
+      assert.deepEqual([texts(panel), three.cursors], [[name], 1]);
+      heard.length = 0;
+      const [x, y] = three.project(panel, 20, 10);
+      three.input('pointerdown', x, y);
+      three.input('pointerup', x, y);
+      panel.key('k');
+      assert.deepEqual(heard, ['press', 'k']);
+      $write(wide, 90 + i);
+      three.frame(0);
+      // The panel reports its new size after the layout that gave it.
+      await Promise.resolve();
+      assert.deepEqual([panel.width, $read(size.width)], [90 + i, 90 + i], 'its viewport is followed');
+    }
     three.close();
   });
 

@@ -127,6 +127,8 @@ class Slot {
     this.text = '';
     /** The panel of a primitive placed in a three.js object. @type {Surface | null} */
     this.surface = null;
+    /** True once it was released (its resources freed, its cursor out of the count), until it is placed again. */
+    this.released = false;
     /** The properties set on an object built from `params`, applied again when new params rebuild it. @type {Map<string, any> | null} */
     this.props = null;
     /** The CSS cursor while the pointer is over the object or a child (null: none). @type {string | null} */
@@ -186,6 +188,7 @@ class Region {
       owner.unbound.delete(this);
       this.unroot?.();
       this.unpanel?.();
+      if (this.top !== null) slot(this.top).surface?.regions.delete(this);
       this.unroot = this.unpanel = null;
       this.top = null;
     };
@@ -206,6 +209,7 @@ class Region {
       this.top = n;
       // The panel's size follows its primitive's: each change of it reports again.
       this.unpanel = surface.viewport(() => this.tell());
+      surface.regions.add(this);
       this.tell();
     }
     return true;
@@ -302,7 +306,9 @@ function drawn(object) {
 /**
  * Frees a removed subtree's GPU resources (geometries, materials, textures),
  * takes its cursors off the renderer's count and its objects off the
- * hovered ones (as the DOM, a removed object hears no pointerout).
+ * hovered ones (as the DOM, a removed object hears no pointerout). What the
+ * view places again later takes them up again (`restore`; three.js uploads
+ * a disposed resource again, and a primitive gets a new panel).
  * @param {any} node @param {{ cursors: number, hovered: any[] }} renderer
  */
 function release(node, renderer) {
@@ -313,13 +319,28 @@ function release(node, renderer) {
   }
   const at = renderer.hovered.indexOf(node);
   if (at >= 0) renderer.hovered.splice(at, 1);
-  if (s.cursor !== null) {
-    s.cursor = null;
-    renderer.cursors--;
-  }
+  if (s.cursor !== null && !s.released) renderer.cursors--;
+  s.released = true;
   for (let c = s.first; c !== null; c = slot(c).next) release(c, renderer);
   if (!s.dispose || s.empty || node.isScene) return;
   if (typeof node.dispose === 'function') node.dispose();
+}
+
+/**
+ * A released subtree placed again: its cursors count, and its primitives
+ * are placed in panels anew.
+ * @param {any} node @param {Renderer} renderer
+ */
+function restore(node, renderer) {
+  const s = slot(node);
+  if (node instanceof Item) {
+    if (s.surface?.closed === true) renderer.place(s.parent, node, false);
+    return;
+  }
+  if (!s.released) return;
+  s.released = false;
+  if (s.cursor !== null) renderer.cursors++;
+  for (let c = s.first; c !== null; c = slot(c).next) restore(c, renderer);
 }
 
 /**
@@ -619,7 +640,7 @@ export class Renderer {
         const s = slot(node);
         const had = s.cursor !== null;
         s.cursor = value == null || value === '' ? null : String(value);
-        this.cursors += (s.cursor !== null ? 1 : 0) - (had ? 1 : 0);
+        if (!s.released) this.cursors += (s.cursor !== null ? 1 : 0) - (had ? 1 : 0);
       }
       if (name === 'params' && previous !== undefined && !sameParams(previous, value)) this.rebuild(node, once(value));
       if (name === 'main' && value && node.isCamera) {
@@ -735,6 +756,7 @@ export class Renderer {
         c.previous = into[c.property];
         into[c.property] = child;
       } else if (child.isObject3D && into.isObject3D) into.add(child);
+      if (c.released) restore(child, this);
     }
     this.dirty = true;
   }
@@ -773,8 +795,10 @@ export class Renderer {
     }
     if (moving) return;
     const s = slot(child);
-    let surface = s.surface;
-    if (surface === null) {
+    const last = s.surface;
+    let surface = last;
+    // One closed as its object left the scene for a while (a Pending showing its fallback) is made anew.
+    if (surface === null || surface.closed) {
       surface = new Surface(this, true);
       s.surface = surface;
       this.adopt(surface);
@@ -783,6 +807,7 @@ export class Renderer {
     }
     surface.insert(surface.root, child, null);
     parent.add(surface.mesh);
+    if (last !== null && last !== surface) for (const region of last.regions) region.bind();
     if (this.unbound.size > 0) this.bind();
   }
 
