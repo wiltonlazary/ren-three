@@ -1643,6 +1643,26 @@ describe('ren-three primitives', () => {
     three.close();
   });
 
+  it('lets no item capture a pointer let go, on whichever surface it was pressed', () => {
+    const three = /** @type {any} */ (setup());
+    /** @type {any} */
+    let pad = null;
+    render(() => <View ref={(/** @type {any} */ n) => (pad = n)} style={{ width: 80, height: 40, background: '#ffffff' }} />, three);
+    three.present();
+    const held = () => (pad.setPointerCapture(1), pad.hasPointerCapture(1));
+    for (const button of [0, 2]) {
+      // Nothing takes the press: no surface keeps the pointer.
+      three.input('pointerdown', 10, 10, { pointerId: 1, button });
+      assert.equal(held(), true, 'down');
+      three.input('pointerup', 10, 10, { pointerId: 1, button });
+      assert.deepEqual([pad.hasPointerCapture(1), held()], [false, false], 'let go');
+      three.input('pointerdown', 10, 10, { pointerId: 1, button });
+      three.input('pointercancel', 10, 10, { pointerId: 1, button });
+      assert.equal(held(), false, 'taken back');
+    }
+    three.close();
+  });
+
   it('takes the focus on a press with no box or page scrolled to the canvas, as a click does', () => {
     const three = /** @type {any} */ (setup());
     render(() => <Label text="hello" />, three);

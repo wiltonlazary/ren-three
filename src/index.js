@@ -1369,8 +1369,10 @@ export class Renderer {
         const p = this.onPanel(grab, x, y) ?? [0, 0];
         if (type === 'pointerup') grab.release(p[0], p[1], native ?? undefined);
         else grab.cancel(p[0], p[1], native ?? undefined);
-        return true;
       }
+      // Let go, whichever surface heard it down: no item holds the pointer, or may.
+      for (const surface of this.surfaces) surface.up(native?.pointerId ?? 1);
+      if (grab !== null) return true;
       // A press the overlay had to itself ends there, unless it is let go over the scene.
       if (this.blank && (type === 'pointercancel' || this.surfaceAt(x, y)?.[0] === this.overlay)) return false;
     } else if (type === 'pointerleave') {
