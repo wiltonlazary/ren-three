@@ -1395,6 +1395,19 @@ describe('ren-three primitives', () => {
     assert.equal(scroll.scrollTop, 3 * line, 'three lines, in the theme line height');
   });
 
+  it('takes the focus on a press with no box or page scrolled to the canvas, as a click does', () => {
+    const three = /** @type {any} */ (setup());
+    render(() => <Label text="hello" />, three);
+    three.frame(0);
+    /** @type {Record<string, (e: any) => void>} */
+    const listeners = {};
+    /** @type {any[]} */
+    const calls = [];
+    three.attach({ tabIndex: 0, clientWidth: 0, clientHeight: 0, focus: (/** @type {any} */ options) => calls.push(options), addEventListener: (/** @type {string} */ t, /** @type {any} */ fn) => void (listeners[t] = fn), removeEventListener() {} });
+    listeners.pointerdown({ type: 'pointerdown', pointerId: 7, button: 0, offsetX: 5, offsetY: 5, preventDefault() {} });
+    assert.deepEqual(calls, [{ preventScroll: true }]);
+  });
+
   it('holds the pointer on a main-button press, as ren-canv attach does', () => {
     const three = /** @type {any} */ (setup());
     render(() => <Label text="hello" />, three);

@@ -1472,7 +1472,7 @@ export class Renderer {
     };
     /** @param {any} e */
     const listener = e => {
-      if (e.type === 'pointerdown' && typeof canvas.focus === 'function' && ((e.button ?? 0) === 0 || !held())) canvas.focus();
+      if (e.type === 'pointerdown' && typeof canvas.focus === 'function' && ((e.button ?? 0) === 0 || !held())) canvas.focus({ preventScroll: true });
       // A drag keeps the pointer past the canvas's edge, as a native drag does (ren-canv's attach does the same).
       if (e.type === 'pointerdown' && (e.button ?? 0) === 0) {
         try {
