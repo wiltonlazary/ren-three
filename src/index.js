@@ -561,6 +561,29 @@ export class Renderer {
     return this.pages.get(n) ?? this.makeOverlay();
   }
 
+  /**
+   * What Tab reaches, in the order of the view, as the DOM's: the scene's
+   * primitives over the canvas and in its drawn objects' panels, then the
+   * portal layer's.
+   * @type {Surface['reach']}
+   */
+  reach(order, seek) {
+    /** @param {any} parent */
+    const walk = parent => {
+      const flat = this.flat(parent) !== null;
+      for (let c = slot(parent).first; c !== null; c = slot(c).next) {
+        if (!(c instanceof Item)) {
+          if (c.visible !== false) walk(c);
+          continue;
+        }
+        const surface = flat ? this.overlay : slot(c).surface;
+        if (surface !== null && !slot(c).empty) surface.stops(c, order, seek);
+      }
+    };
+    walk(this.scene);
+    walk(this.portal);
+  }
+
   get kind() {
     return 'three';
   }
@@ -1306,6 +1329,7 @@ export class Renderer {
       this.took = false;
       // Another button than the main one (a right press) reaches the pointer handlers only: it presses, focuses and selects nothing.
       const main = (native?.button ?? 0) === 0;
+      for (const surface of this.surfaces) surface.keyed = false;
       if (main) for (const surface of this.surfaces) if (at === null || surface !== at[0]) surface.focus(null);
       if (at !== null) {
         const [surface, px, py] = at;

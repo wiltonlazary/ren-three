@@ -976,6 +976,115 @@ describe('ren-three primitives', () => {
     assert.deepEqual(focused(), ['B']);
   });
 
+  it('moves Tab across the surfaces in the order of the view, the portal layer last, and gives the focus back across them', () => {
+    const three = /** @type {any} */ (setup());
+    const R = Root('tab');
+    const open = $signal(R, false);
+    /** @type {string[]} */
+    const log = [];
+    /** @type {Record<string, any>} */
+    const refs = {};
+    const named = (/** @type {any} */ item) => Object.keys(refs).find(tag => refs[tag] === item) ?? null;
+    const on = (/** @type {string} */ tag) => ({
+      ref: (/** @type {any} */ n) => (refs[tag] = n),
+      onFocus: (/** @type {any} */ e) => log.push(`${tag} from ${named(e.relatedTarget)}${e.focusVisible ? ' ring' : ''}`),
+      onBlur: (/** @type {any} */ e) => log.push(`${tag} to ${named(e.relatedTarget)}`),
+    });
+    render(() => (
+      <>
+        <Action text="A" {...on('A')} />
+        <group>
+          <group position={[-1, 0, 0]}><View style={{ width: 80 }}><Action text="B" {...on('B')} /><Edit value="" {...on('C')} /></View></group>
+          <group visible={false}><View><Action text="unseen" /></View></group>
+          <group position={[1, 0, 0]}><View tabIndex={0} style={{ width: 80, height: 20 }} {...on('D')} /></group>
+        </group>
+        <Action text="E" style={{ width: 10, padding: 0 }} {...on('E')} />
+        <Show when={open}>
+          <Portal>
+            <View trap><Action text="F" {...on('F')} /><Action text="G" {...on('G')} /></View>
+          </Portal>
+        </Show>
+        <Portal><Action text="H" {...on('H')} /></Portal>
+      </>
+    ), three, { root: R });
+    three.frame(0);
+    /** @type {Record<string, (e: any) => void>} */
+    const listeners = {};
+    three.attach({ tabIndex: 0, clientWidth: 0, clientHeight: 0, addEventListener: (/** @type {string} */ t, /** @type {any} */ fn) => void (listeners[t] = fn), removeEventListener() {} });
+    const press = (/** @type {string} */ key, shiftKey = false) => listeners.keydown({ type: 'keydown', key, ctrlKey: false, metaKey: false, altKey: false, shiftKey, preventDefault() {} });
+    const focused = () => {
+      const all = [...three.surfaces].filter(s => s.current !== null).map(s => named(s.current));
+      // Every surface's root says it, as the page's document does, and the keys go to the one that has it.
+      for (const s of three.surfaces) assert.equal(named(s.activeElement), all[0] ?? null);
+      if (all.length > 0) assert.ok(three.active.current !== null);
+      return all.join();
+    };
+    const round = [];
+    for (let i = 0; i < 7; i++) {
+      press('Tab');
+      round.push(focused());
+    }
+    assert.deepEqual(round, ['A', 'B', 'C', 'D', 'E', 'H', 'A']);
+    press('Tab', true);
+    press('Tab', true);
+    press('Tab', true);
+    assert.equal(focused(), 'D', 'and back');
+    log.length = 0;
+    press('Tab', true);
+    assert.deepEqual(log.splice(0), ['D to C', 'C from D ring']);
+    press('Tab', true);
+    log.length = 0;
+
+    // A modal opened from a panel: it notes what has the focus, takes it, keeps Tab, and gives it back.
+    $write(open, true);
+    three.present();
+    const before = refs.F.getRootNode().activeElement;
+    assert.ok(before === refs.B);
+    assert.equal($focus(refs.F.parent), true);
+    assert.deepEqual(log.splice(0), ['B to F', 'F from B ring'], 'from code after a key: the ring shows, as Chrome\'s :focus-visible');
+    for (const tag of ['G', 'F']) {
+      press('Tab');
+      assert.equal(focused(), tag);
+    }
+    before.focus();
+    $write(open, false);
+    three.present();
+    assert.equal(focused(), 'B');
+    // After a press, a focus from code shows no ring.
+    const [x, y] = three.project(three.page(refs.B), 40, 10);
+    three.input('pointerdown', x, y);
+    three.input('pointerup', x, y);
+    assert.equal(focused(), 'B');
+    log.length = 0;
+    refs.E.focus();
+    assert.deepEqual(log.splice(0), ['B to E', 'E from B']);
+    three.close();
+  });
+
+  it('hands the native entry from an Edit of one surface to one of another', () => {
+    const window = new Window();
+    const document = /** @type {any} */ (window.document);
+    const canvas = document.createElement('canvas');
+    document.body.append(canvas);
+    const three = /** @type {any} */ ($three(THREE, { renderer: { ...stub(), domElement: canvas }, width: 200, height: 100, schedule: false, font }));
+    /** @type {Record<string, any>} */
+    const refs = {};
+    render(() => (
+      <>
+        <Edit value="over" ref={(/** @type {any} */ n) => (refs.over = n)} />
+        <group><View style={{ width: 80 }}><Edit value="panel" ref={(/** @type {any} */ n) => (refs.panel = n)} /></View></group>
+      </>
+    ), three);
+    three.present();
+    refs.over.focus();
+    assert.equal(document.activeElement?.value, 'over');
+    three.page(refs.over).key('Tab');
+    assert.equal(document.activeElement?.value, 'panel', 'Tab: the other surface\'s textarea has the focus');
+    refs.over.focus();
+    assert.equal(document.activeElement?.value, 'over', 'and from code');
+    three.close();
+  });
+
   it('takes the focus from no other surface for an item that cannot take it', () => {
     const three = /** @type {any} */ (setup());
     /** @type {Record<string, any>} */

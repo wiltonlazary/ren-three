@@ -176,7 +176,11 @@ Root({ id: 'stage', target: document.body, renderer: $three(THREE, { width: 640,
     surface has the focus: a press, an item's `focus()` or `focusFirst()`
     and `$focus(ref)` take it from the others, and the keys go there; a
     blur handler there that moves the focus wins, in whichever surface, as
-    in Chrome. `$presses` (on the scene too) hears every press on a
+    in Chrome. Tab and Shift+Tab go across them, in the order of the view
+    (the scene's primitives and its objects' panels, then what Portals
+    opened; not a hidden object's), and every item's `getRootNode()` says
+    the one focused as its `activeElement`, so what opens in the overlay
+    from a panel gives the focus back there as it closes. `$presses` (on the scene too) hears every press on a
     surface, the overlay's and each panel's, its event's point in that
     surface's pixels, so ren-core's text actions work there: each surface
     is the root its items' `getRootNode()` gives, holding `textAt`'s,

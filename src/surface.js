@@ -16,10 +16,6 @@
 import { Document, attach } from 'ren-canv';
 import { Replay2D } from 'ren-canv/backend';
 
-/** The kinds of ren-canv's items that take the focus: an Edit, an Action. */
-const EDIT = 4;
-const ACTION = 5;
-
 /** @typedef {import('./index.js').Renderer} Renderer */
 
 export class Surface extends Document {
@@ -152,23 +148,48 @@ export class Surface extends Document {
    * Document moves it, taking the focus from every other surface of the
    * renderer first: one surface has the focus and hears the keys, also when
    * code focuses an item (`focus()`, `focusFirst()`, ren-core's `$focus`)
-   * rather than a press. An item that cannot take the focus (not an Edit
-   * or an Action, or disabled) takes it from no other surface. A blur
-   * handler there that moves the focus (in its own surface or this one)
-   * wins, and `item` hears nothing, as in Chrome.
-   * @param {import('ren-canv').Item | null} item @param {boolean} [ring]
+   * rather than a press. An item that cannot take the focus (a View with no
+   * `tabIndex`, one disabled or inert) takes it from no other surface. The
+   * item it leaves and the one it reaches are each other's `relatedTarget`.
+   * A blur handler there that moves the focus (in its own surface or this
+   * one) wins, and `item` hears nothing, as in Chrome.
+   * @param {import('ren-canv').Item | null} item @param {boolean} [ring] @param {import('ren-canv').Item | null} [other]
    */
-  focus(item, ring = false) {
-    if (item !== null && (item.kind === EDIT || item.kind === ACTION) && !item.disabled && !this.closed) {
+  focus(item, ring = false, other = null) {
+    if (item !== null && !this.closed && this.focusable(item)) {
       const owner = this.owner;
       const before = this.current;
-      for (const surface of owner.surfaces) if (surface !== this) surface.focus(null);
+      for (const surface of owner.surfaces) {
+        if (surface === this) continue;
+        other = surface.current ?? other;
+        surface.focus(null, false, item);
+        // Its native entry gives the DOM focus to the canvas, where this one's takes it.
+        if (surface.entry !== null) surface.entry.sync();
+      }
       // A blur handler moved the focus: its move wins.
       if (this.current !== before) return;
       for (const surface of owner.surfaces) if (surface !== this && surface.current !== null) return;
       owner.active = this;
     }
-    super.focus(item, ring);
+    super.focus(item, ring, other);
+  }
+
+  /** The focused item of the renderer, on whichever surface: the surfaces are one page, as its document says it. */
+  get activeElement() {
+    if (this.current !== null) return this.current;
+    for (const surface of this.owner.surfaces) if (surface.current !== null) return surface.current;
+    return null;
+  }
+
+  /** Tab goes across the surfaces, in the order of the view (`Renderer.reach`). @type {Document['reach']} */
+  reach(order, seek) {
+    this.owner.reach(order, seek);
+  }
+
+  /** The last input was a key, for every surface: a focus from code shows its ring. @type {Document['key']} */
+  key(key, shift, mods) {
+    for (const surface of this.owner.surfaces) surface.keyed = true;
+    return super.key(key, shift, mods);
   }
 
   /**
