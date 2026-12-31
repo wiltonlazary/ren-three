@@ -180,7 +180,8 @@ Root({ id: 'stage', target: document.body, renderer: $three(THREE, { width: 640,
     (the scene's primitives and its objects' panels, then what Portals
     opened; not a hidden object's), and every item's `getRootNode()` says
     the one focused as its `activeElement`, so what opens in the overlay
-    from a panel gives the focus back there as it closes. `$presses` (on the scene too) hears every press on a
+    from a panel gives the focus back there as it closes (a
+    worker's view too). `$presses` (on the scene too) hears every press on a
     surface, the overlay's and each panel's, its event's point in that
     surface's pixels, so ren-core's text actions work there: each surface
     is the root its items' `getRootNode()` gives, holding `textAt`'s,

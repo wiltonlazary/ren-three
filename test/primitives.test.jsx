@@ -13,6 +13,8 @@ import { $signal, $read, $write } from 'rrx-core';
 import { Root, View, Label, Edit, Action, Scroll, Show, Pending, Image, Portal, $active, $keys, $scrolls, $presses, $moves, $dispose, $focus, $task, $viewport, editOf, textAt, selectText, selectedText } from 'ren-core';
 import { $three, render, loadLayout, remoteLayout } from 'ren-three';
 import { serveLayout } from 'ren-canv/worker';
+import { serve } from 'ren-core/worker';
+import { connect } from 'ren-core/remote';
 import { Sfnt } from 'ren-canv';
 import { closeAfter } from './fixtures/after.js';
 
@@ -1059,6 +1061,49 @@ describe('ren-three primitives', () => {
     refs.E.focus();
     assert.deepEqual(log.splice(0), ['B to E', 'E from B']);
     three.close();
+  });
+
+  it("tells a worker's view the focus on every surface, so it gives it back there", { timeout: 30000 }, async t => {
+    const three = /** @type {any} */ (setup());
+    three.open(null, 'main');
+    const W = Root('main');
+    const { port1, port2 } = new MessageChannel();
+    /** @type {Record<string, any>} */
+    const refs = {};
+    const connection = connect(port2, three, three.scene, { schedule: 'now' });
+    const session = serve(() => (
+      <>
+        <Action text="over" ref={(/** @type {any} */ n) => (refs.over = n)} />
+        <group><View style={{ width: 80 }}><Action text="panel" ref={(/** @type {any} */ n) => (refs.panel = n)} /></View></group>
+        <Portal><Action text="layer" ref={(/** @type {any} */ n) => (refs.layer = n)} /></Portal>
+      </>
+    ), { port: port1, root: W });
+    closeAfter(t, () => {
+      connection.close();
+      session.close();
+      port1.close();
+      port2.close();
+      $dispose(W);
+      three.close();
+    });
+    await connection.idle();
+    three.present();
+    const focused = () => [...three.surfaces].filter(s => s.current !== null).map(s => s.current.text).join();
+    /** What each of the worker's nodes says has the focus, told by a round trip. */
+    const told = async () => {
+      await connection.idle();
+      await connection.idle();
+      const active = refs.over.getRootNode().activeElement;
+      return Object.keys(refs).find(k => refs[k] === active) ?? null;
+    };
+    // Moved here, by Tab: from the overlay into a panel, on to the portal layer.
+    for (const name of ['over', 'panel', 'layer']) {
+      (three.active ?? three.overlay).key('Tab');
+      assert.deepEqual([focused(), await told()], [name, name]);
+    }
+    // Moved by the worker: given back to the panel's.
+    refs.panel.focus();
+    assert.deepEqual([await told(), focused()], ['panel', 'panel']);
   });
 
   it('hands the native entry from an Edit of one surface to one of another', () => {

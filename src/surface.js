@@ -176,9 +176,7 @@ export class Surface extends Document {
 
   /** The focused item of the renderer, on whichever surface: the surfaces are one page, as its document says it. */
   get activeElement() {
-    if (this.current !== null) return this.current;
-    for (const surface of this.owner.surfaces) if (surface.current !== null) return surface.current;
-    return null;
+    return this.current ?? this.owner.activeElement;
   }
 
   /** Tab goes across the surfaces, in the order of the view (`Renderer.reach`). @type {Document['reach']} */

@@ -327,6 +327,21 @@ function release(node, renderer) {
 }
 
 /**
+ * A surface's part of a root-wide listener: on its page, and the focus's on
+ * its own layer too, which it bubbles to. Returns what stops it.
+ * @param {Surface} surface @param {string} name @param {(event: any) => void} fn
+ */
+function hear(surface, name, fn) {
+  const page = surface.listen(surface.root, name, fn);
+  if (name !== 'focusin' && name !== 'focusout') return page;
+  const layer = surface.listen(surface.overlay, name, fn);
+  return () => {
+    page();
+    layer();
+  };
+}
+
+/**
  * A released subtree placed again: its cursors count, and its primitives
  * are placed in panels anew.
  * @param {any} node @param {Renderer} renderer
@@ -400,6 +415,8 @@ export class Renderer {
      * @type {any}
      */
     this.portal = { __ren: new Slot() };
+    // What a worker's view is shown on, as an element's root node: its `activeElement` is the focused item.
+    /** @type {any} */ (this.scene).getRootNode = () => this;
     if (options.background !== undefined) this.scene.background = new kit.Color(options.background);
     const camera = options.camera;
     this.camera = camera != null && camera.isCamera ? camera : new kit.PerspectiveCamera(camera?.fov ?? 50, 2, camera?.near ?? 0.1, camera?.far ?? 1000);
@@ -550,7 +567,7 @@ export class Renderer {
   /** A new surface: one of this renderer's, hearing the root-wide listeners. @param {Surface} surface */
   adopt(surface) {
     this.surfaces.add(surface);
-    for (const r of this.rooted) r.off.set(surface, surface.listen(surface.root, r.name, r.fn));
+    for (const r of this.rooted) r.off.set(surface, hear(surface, r.name, r.fn));
   }
 
   /** The surface an item belongs to (the overlay for one not placed yet). @param {Item} item */
@@ -559,6 +576,12 @@ export class Renderer {
     let n = item;
     while (n.parent !== null) n = n.parent;
     return this.pages.get(n) ?? this.makeOverlay();
+  }
+
+  /** The focused item, on whichever surface, or null: the scene's `getRootNode()` is the renderer, whose focus a worker's view follows. */
+  get activeElement() {
+    for (const surface of this.surfaces) if (surface.current !== null) return surface.current;
+    return null;
   }
 
   /**
@@ -725,9 +748,11 @@ export class Renderer {
   /** @param {any} node @param {string} name @param {(event: any) => void} handler */
   listen(node, name, handler) {
     if (node instanceof Item) return this.page(node).listen(node, name, handler);
+    // The focus, which moves on the surfaces: heard on each one's page and layer, from the scene alone.
+    if ((name === 'focusin' || name === 'focusout') && node === this.portal) return () => {};
     // Root-wide keys, scrolls and presses (`$keys`, `$scrolls`, `$presses`) on the scene: every surface's, the overlay's and each panel's.
-    if (node === this.scene && (name === 'keys' || name === 'scrolls' || name === 'presses')) {
-      const r = { name, fn: handler, off: new Map([...this.surfaces].map(surface => [surface, surface.listen(surface.root, name, handler)])) };
+    if (node === this.scene && (name === 'keys' || name === 'scrolls' || name === 'presses' || name === 'focusin' || name === 'focusout')) {
+      const r = { name, fn: handler, off: new Map([...this.surfaces].map(surface => [surface, hear(surface, name, handler)])) };
       this.rooted.add(r);
       return () => {
         if (!this.rooted.delete(r)) return;
