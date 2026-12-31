@@ -174,8 +174,9 @@ Root({ id: 'stage', target: document.body, renderer: $three(THREE, { width: 640,
     overlay's and each panel's keys, chords too, and scrolls; a key with
     no surface focused goes to the overlay (else the first panel). One
     surface has the focus: a press, an item's `focus()` or `focusFirst()`
-    and `$focus(ref)` take it from the others, and the keys go there; a
-    blur handler there that moves the focus wins, in whichever surface, as
+    and `$focus(ref)` take it from the others, and the keys go there (a
+    press prevented by a handler or `prevent="pointerdown"` leaves it, on
+    whichever surface it is); a blur handler there that moves the focus wins, in whichever surface, as
     in Chrome. Tab and Shift+Tab go across them, in the order of the view
     (the scene's primitives and its objects' panels, then what Portals
     opened; not a hidden object's), and every item's `getRootNode()` says

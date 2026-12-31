@@ -1360,12 +1360,14 @@ export class Renderer {
       // Another button than the main one (a right press) reaches the pointer handlers only: it presses, focuses and selects nothing.
       const main = (native?.button ?? 0) === 0;
       for (const surface of this.surfaces) surface.keyed = false;
-      if (main) for (const surface of this.surfaces) if (at === null || surface !== at[0]) surface.focus(null);
+      if (main && at === null) for (const surface of this.surfaces) surface.focus(null);
       if (at !== null) {
         const [surface, px, py] = at;
-        if (main) this.active = surface;
+        // The focus the other surfaces hold goes as the press does its default (`Surface.taking`), unless it is prevented.
         this.took = main ? surface.press(px, py, native?.detail || 1, native?.shiftKey === true, native ?? undefined) : surface.secondary(px, py, native ?? undefined);
         if (this.took) this.grab = surface;
+        // Kept on another surface: its native entry takes the DOM focus back from the canvas pressed.
+        if (main) for (const other of this.surfaces) if (other.current !== null && other.entry !== null) other.entry.sync();
       } else this.active = null;
       this.blank = !this.took && at !== null && at[0] === this.overlay;
       if (this.took || this.blank) return this.took;

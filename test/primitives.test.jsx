@@ -1509,6 +1509,58 @@ describe('ren-three primitives', () => {
     assert.deepEqual(seen.slice(2), ['key field a'], "a panel's Edit: a field typed it");
   });
 
+  it('leaves the focus on another surface where it is on a press prevented there, by prevent="pointerdown" or a handler', () => {
+    const window = new Window();
+    const host = window.document.createElement('div');
+    window.document.body.appendChild(host);
+    const three = /** @type {any} */ ($three(THREE, { renderer: stub, width: 400, height: 200, schedule: false, font }));
+    /** @type {any} */
+    const refs = {};
+    const at = (/** @type {string} */ k) => (/** @type {any} */ n) => (refs[k] = n);
+    /** @type {string[]} */
+    const heard = [];
+    const root = Root({ id: 'kept', target: host, renderer: three, children: () => (
+      <>
+        <perspectiveCamera makeDefault position={[0, 0, 5]} />
+        <Edit ref={at('field')} value="text" onBlur={() => heard.push('blur')} style={{ width: 60 }} />
+        <group>
+          <View style={{ width: 80, padding: 4 }}>
+            <Action ref={at('named')} prevent="pointerdown" text="named" onPress={() => heard.push('named')} />
+            <Action ref={at('handled')} text="handled" onPointerDown={(/** @type {any} */ e) => e.preventDefault()} onPress={() => heard.push('handled')} />
+            <Action ref={at('plain')} text="plain" onPress={() => heard.push('plain')} />
+          </View>
+        </group>
+      </>
+    ) });
+    three.frame(0);
+    refs.field.focus();
+    three.present();
+    const area = /** @type {any} */ (window.document.activeElement);
+    assert.equal(area?.tagName, 'TEXTAREA');
+    const panel = three.page(refs.named);
+    const press = (/** @type {string} */ k) => {
+      const r = refs[k].getBoundingClientRect();
+      const [offsetX, offsetY] = three.project(panel, r.x + 4, r.y + 4);
+      for (const type of ['pointerdown', 'pointerup']) {
+        const e = new window.PointerEvent(type, { button: 0, bubbles: true, cancelable: true });
+        Object.defineProperty(e, 'offsetX', { value: offsetX });
+        Object.defineProperty(e, 'offsetY', { value: offsetY });
+        three.canvas.dispatchEvent(e);
+      }
+    };
+    for (const k of ['named', 'handled']) {
+      press(k);
+      assert.deepEqual(heard.splice(0), [k], `${k}: pressed, and the field hears no blur`);
+      assert.ok(three.activeElement === refs.field, k);
+      assert.ok(three.active === three.overlay, `${k}: the keys stay with the field's surface`);
+      assert.ok(window.document.activeElement === area, `${k}: its native entry has the DOM focus`);
+    }
+    press('plain');
+    assert.deepEqual(heard, ['blur', 'plain'], 'one nothing prevents takes it');
+    assert.ok(three.activeElement === refs.plain && three.active === panel);
+    $dispose(root);
+  });
+
   it("hears every press with $presses on its own surface, the overlay's and a panel's, with the text under it (textAt)", () => {
     const three = setup();
     /** @type {string[]} */

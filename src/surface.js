@@ -174,6 +174,17 @@ export class Surface extends Document {
     super.focus(item, ring, other);
   }
 
+  /**
+   * A press here nothing prevented does its default: the surface hears the
+   * keys, and the others lose the focus, as pressing anywhere else on a page
+   * takes it. A prevented one leaves it on whichever surface it is.
+   */
+  taking() {
+    const owner = this.owner;
+    for (const surface of owner.surfaces) if (surface !== this) surface.focus(null);
+    owner.active = this;
+  }
+
   /** The focused item of the renderer, on whichever surface: the surfaces are one page, as its document says it. */
   get activeElement() {
     return this.current ?? this.owner.activeElement;
