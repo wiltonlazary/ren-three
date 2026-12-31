@@ -479,6 +479,8 @@ export class Renderer {
     this.over = null;
     /** True when the last press went to a surface (its click does not reach the scene). */
     this.took = false;
+    /** True when the last press fell on the overlay and nothing there took it (a card's background): it reaches no object behind it. */
+    this.blank = false;
     /** The surface under a drag over the canvas (null: none). @type {Surface | null} */
     this.dragged = null;
     /** Who follows the viewport (ren-core's `$viewport`), and the window's preference queries while one does. @type {Set<(width: number, height: number, flags: number) => void>} */
@@ -1290,7 +1292,9 @@ export class Renderer {
   /**
    * One input event at a canvas point: to the primitives first (the overlay,
    * then a panel under the pointer; a drag stays with the surface it
-   * started on), then, when they take nothing, raycast into the scene.
+   * started on), then, when they take nothing, raycast into the scene. What
+   * falls on the overlay's painted boxes never reaches the scene behind
+   * them, taken or not, as on the DOM.
    * Returns true when anything handled it.
    * @param {string} type `pointerdown`, `pointermove`, `pointerup`, `pointercancel`, `pointerleave`, `click`, `dblclick`, `contextmenu` or `wheel`
    * @param {number} x @param {number} y @param {any} [native]
@@ -1309,7 +1313,8 @@ export class Renderer {
         this.took = main ? surface.press(px, py, native?.detail || 1, native?.shiftKey === true, native ?? undefined) : surface.secondary(px, py, native ?? undefined);
         if (this.took) this.grab = surface;
       } else this.active = null;
-      if (this.took) return true;
+      this.blank = !this.took && at !== null && at[0] === this.overlay;
+      if (this.took || this.blank) return this.took;
     } else if (type === 'pointermove') {
       const grab = this.grab;
       if (grab !== null) {
@@ -1337,6 +1342,8 @@ export class Renderer {
         else grab.cancel(p[0], p[1], native ?? undefined);
         return true;
       }
+      // A press the overlay had to itself ends there, unless it is let go over the scene.
+      if (this.blank && (type === 'pointercancel' || this.surfaceAt(x, y)?.[0] === this.overlay)) return false;
     } else if (type === 'pointerleave') {
       if (this.over !== null) this.over.leave();
       this.over = null;
@@ -1349,7 +1356,7 @@ export class Renderer {
         if (at[0] === this.overlay) return at[0].wheel(at[1], at[2], dy, native ?? undefined, dx);
         if (at[0].wheel(at[1], at[2], dy, native ?? undefined, dx)) return true;
       }
-    } else if (this.took && (type === 'click' || type === 'dblclick' || type === 'contextmenu')) return true;
+    } else if ((this.took || this.blank) && (type === 'click' || type === 'dblclick' || type === 'contextmenu')) return this.took;
     return this.dispatch(type, x, y, native);
   }
 

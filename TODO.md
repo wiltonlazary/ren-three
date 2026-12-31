@@ -1,9 +1,5 @@
 # TODO
 
-- **A press on a blank part of the overlay reaches the scene behind it.** On
-  a card's background or on a text that hears no press, a mesh behind hears
-  the pointer's down, its click and its context menu, though a move and a
-  wheel stop at the card (`input` in `src/index.js`).
 - **A wheel over a gap in the page does not scroll it.** Where a page taller
   than the canvas paints nothing (it has no background), the wheel goes to
   the scene alone; on the DOM and on Skia the page scrolls (`input` in

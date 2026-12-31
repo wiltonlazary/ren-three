@@ -418,6 +418,45 @@ describe('ren-three primitives', () => {
     card.close();
   });
 
+  it('keeps a press on a blank part of the overlay from the scene behind it, and lets one it is not for through', () => {
+    const three = setup();
+    /** @type {string[]} */
+    const log = [];
+    /** @type {any} */
+    let label = null;
+    const on = Object.fromEntries(['PointerDown', 'PointerUp', 'Click', 'DblClick', 'ContextMenu'].map(name => [`on${name}`, () => log.push(name)]));
+    render(() => [
+      <mesh {...on}><boxGeometry params={[4, 4, 1]} /><meshBasicMaterial /></mesh>,
+      <View style={{ position: 'absolute', left: 60, top: 0, width: 80, height: 40, background: '#ffffff' }}>
+        <Label ref={(/** @type {any} */ n) => (label = n)} text="Card" select={false} />
+      </View>,
+      <View style={{ position: 'absolute', left: 60, top: 45, width: 80, height: 10, background: '#ffffff', pointerEvents: 'none' }} />,
+      <Label text="Free" select={false} style={{ position: 'absolute', left: 60, top: 60 }} />,
+    ], three);
+    three.present();
+    const press = (/** @type {number} */ x, /** @type {number} */ y, button = 0) => {
+      three.input('pointerdown', x, y, { button });
+      three.input('pointerup', x, y, { button });
+      for (const type of button === 0 ? ['click', 'dblclick'] : ['contextmenu']) three.input(type, x, y, { button });
+      return log.splice(0);
+    };
+    const all = ['PointerDown', 'PointerUp', 'Click', 'DblClick'];
+    const l = label.getBoundingClientRect();
+    for (const [what, x, y] of /** @type {const} */ ([['its background', 130, 35], ['its text', l.x + 3, l.y + 8], ['a text alone', 63, 68]])) {
+      assert.deepEqual(press(x, y), [], what);
+      assert.deepEqual(press(x, y, 2), [], `${what}, a right press`);
+    }
+    assert.deepEqual(press(100, 50), all, 'a fill the pointer goes through');
+    assert.deepEqual(press(130, 90), all, 'nothing over it');
+    assert.deepEqual(press(130, 90, 2), ['PointerDown', 'PointerUp', 'ContextMenu']);
+    // The press is no one's: the browser keeps its default, a touch's pan of the page among it.
+    assert.equal(three.input('pointerdown', 130, 35, {}), false);
+    // Released past the card, the pointer is over the mesh again, as on the DOM.
+    three.input('pointerup', 130, 90, {});
+    assert.deepEqual(log.splice(0), ['PointerUp']);
+    three.close();
+  });
+
   it('forgets an overlay image source that failed once its cache evicts it: a reload that works hears no error', async () => {
     let bad = 0;
     const three = /** @type {any} */ ($three(THREE, { renderer: stub(), width: 200, height: 100, schedule: false, font, image: (/** @type {string} */ source) => {
