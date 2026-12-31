@@ -1740,6 +1740,28 @@ describe('ren-three primitives', () => {
     three.close();
   });
 
+  it('moves the focus on from a primitive as Tab does (the Host\'s onward), from the overlay into a panel, and nothing from an object', () => {
+    const three = /** @type {any} */ (setup());
+    /** @type {any} */
+    const refs = {};
+    const at = (/** @type {string} */ k) => (/** @type {any} */ n) => (refs[k] = n);
+    render(() => (
+      <>
+        <Action ref={at('over')} />
+        <group ref={at('group')}><View><Action ref={at('one')} /><Action ref={at('two')} /></View></group>
+      </>
+    ), three);
+    three.present();
+    const from = (/** @type {string} */ k, /** @type {boolean} */ back) => {
+      refs[k].focus();
+      three.onward(refs[k], back);
+      return Object.keys(refs).find(n => refs[n].getRootNode?.()?.activeElement === refs[n]);
+    };
+    assert.deepEqual([from('one', false), from('two', true), from('over', false)], ['two', 'one', 'one']);
+    three.onward(refs.group, false);
+    three.close();
+  });
+
   it('lets no item capture a pointer let go, on whichever surface it was pressed', () => {
     const three = /** @type {any} */ (setup());
     /** @type {any} */

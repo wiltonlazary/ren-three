@@ -972,6 +972,11 @@ export class Renderer {
     return node instanceof Item && this.page(node).rtl(node);
   }
 
+  /** Moves the focus on from a primitive as Tab does (ren-canv's, for a worker's view). @param {any} node @param {boolean} back */
+  onward(node, back) {
+    if (node instanceof Item) this.page(node).onward(node, back);
+  }
+
   /** Binds the followed sources whose primitive is placed now. */
   bind() {
     for (const region of this.unbound) if (region.bind()) this.unbound.delete(region);
