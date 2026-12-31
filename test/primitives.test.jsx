@@ -1627,6 +1627,22 @@ describe('ren-three primitives', () => {
     assert.equal(scroll.scrollTop, 3 * line, 'three lines, in the theme line height');
   });
 
+  it('says the direction a primitive reads in (the Host\'s rtl), on the overlay and in a panel, and none for an object', () => {
+    const three = /** @type {any} */ (setup());
+    /** @type {any} */
+    const refs = {};
+    const at = (/** @type {string} */ k) => (/** @type {any} */ n) => (refs[k] = n);
+    render(() => (
+      <>
+        <View dir="rtl"><View ref={at('over')} /></View>
+        <group ref={at('group')}><View dir="rtl"><Label text="a" ref={at('panel')} /><View dir="ltr" ref={at('back')} /></View></group>
+      </>
+    ), three);
+    three.present();
+    assert.deepEqual(['over', 'panel', 'back', 'group'].map(k => three.rtl(refs[k])), [true, true, false, false]);
+    three.close();
+  });
+
   it('takes the focus on a press with no box or page scrolled to the canvas, as a click does', () => {
     const three = /** @type {any} */ (setup());
     render(() => <Label text="hello" />, three);

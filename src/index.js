@@ -942,6 +942,11 @@ export class Renderer {
     return region;
   }
 
+  /** Whether what a primitive holds reads right to left (ren-canv's, for a worker's `Input.rtl`); a three.js object reads no way. @param {any} node */
+  rtl(node) {
+    return node instanceof Item && this.page(node).rtl(node);
+  }
+
   /** Binds the followed sources whose primitive is placed now. */
   bind() {
     for (const region of this.unbound) if (region.bind()) this.unbound.delete(region);

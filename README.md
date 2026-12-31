@@ -207,7 +207,8 @@ Root({ id: 'stage', target: document.body, renderer: $three(THREE, { width: 640,
     could swing between two layouts. The Host's `viewportOf` gives each
     primitive this source, bound to its panel once the primitive is
     placed (a component runs before its nodes are), the canvas's until
-    then; in worker mode the connection carries the panel's too.
+    then; in worker mode the connection carries the panel's too. Its
+    `rtl` says the direction a primitive resolved to, on any surface.
 
 ## Frames
 
